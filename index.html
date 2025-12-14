@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Audio Reactive Whirl</title>
+<style>
+    :root {
+        --c1: #F06A4E;
+        --c2: #ED416F;
+        --c3: #F8E8B2;
+        --c4: #2D4988;
+    }
+
+    body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Arial, sans-serif;
+        color: white;
+    }
+
+    /* ---------------- INTRO SCREEN ---------------- */
+    #intro {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        overflow: hidden;
+        cursor: default;
+    }
+
+    #intro-bg {
+        position: absolute;
+        inset: 0;
+
+        /* soft “blobs” using your colors */
+        background-image:
+            radial-gradient(circle at var(--x1) var(--y1), rgba(240, 105, 78, 0.892), transparent 80%),
+            radial-gradient(circle at var(--x2) var(--y2), rgba(237, 65, 111, 0.836), transparent 80%),
+            radial-gradient(circle at var(--x3) var(--y3), rgba(248, 232, 178, 0.768), transparent 85%),
+            radial-gradient(circle at var(--x4) var(--y4), rgba(45, 72, 136, 0.786),  transparent 85%);
+
+        background-repeat: no-repeat;
+        background-size: 100% 100%;
+        filter: blur(20px);
+        animation: blobMove 10s ease-in-out infinite alternate;
+    }
+
+        /* NOISE OVERLAY ON TOP OF GRADIENT */
+    #intro-noise {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        mix-blend-mode: soft-light;
+        opacity: 0.35;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' stitchTiles='noStitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.85'/></svg>");
+        background-repeat: repeat;
+        background-size: 200px 200px;
+        animation: noisePulse 4s ease-in-out infinite alternate;
+    }
+
+    @keyframes noisePulse {
+        0%   { opacity: 0.25; }
+        100% { opacity: 0.45; }
+    }
+
+
+    /* move the blobs around so it feels alive */
+    @keyframes blobMove {
+        0% {
+            --x1: 18%; --y1: 25%;
+            --x2: 78%; --y2: 18%;
+            --x3: 28%; --y3: 82%;
+            --x4: 85%; --y4: 72%;
+        }
+        50% {
+            --x1: 25%; --y1: 30%;
+            --x2: 70%; --y2: 24%;
+            --x3: 35%; --y3: 78%;
+            --x4: 80%; --y4: 65%;
+        }
+        100% {
+            --x1: 18%; --y1: 25%;
+            --x2: 78%; --y2: 18%;
+            --x3: 28%; --y3: 82%;
+            --x4: 85%; --y4: 72%;
+        }
+    }
+
+    #intro-content {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        pointer-events: none; /* only arrow clickable */
+    }
+
+    #intro-text-svg {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 35vh;
+        transform: translateY(-50%);
+        width: 100%;
+        height: auto;
+        overflow: visible;
+    }
+
+    #intro-text-svg text {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+        font-size: 44px;
+        font-weight: 500;
+        fill: url(#introTextGradient);
+    }
+
+    /* enter arrow */
+    #enterBtn {
+        position: absolute;
+        bottom: 40px;
+        right: 60px;
+        width: 64px;
+        height: 64px;
+        border-radius: 999px;
+        border: 1px solid rgba(255,255,255,0.7);
+        background: rgba(0,0,0,0.25);
+        color: #ffffff;
+        font-size: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        pointer-events: auto;
+        transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        box-shadow: 0 12px 25px rgba(0,0,0,0.35);
+    }
+
+    #enterBtn:hover {
+        transform: translateY(-2px);
+        background: rgba(0,0,0,0.45);
+        box-shadow: 0 18px 35px rgba(0,0,0,0.5);
+    }
+
+    #enterBtn:active {
+        transform: translateY(0);
+        box-shadow: 0 10px 20px rgba(0,0,0,0.4);
+    }
+
+    /* simple fade for hiding intro */
+    .intro-hidden {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.7s ease;
+    }
+
+    /* --------------- MAIN APP LAYER --------------- */
+    #app {
+        visibility: hidden; /* revealed after clicking arrow */
+    }
+
+    #video {
+        display: none; /* Hidden, because WebGL displays it */
+    }
+
+    #glcanvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+    }
+
+    #ui {
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        z-index: 20;
+        font-size: 16px;
+        background: rgba(0,0,0,0.5);
+        padding: 10px;
+        border-radius: 6px;
+        display: none; /* hide the old top-left text + checkbox */
+    }
+
+    /* marquee at top */
+    #marquee {
+        position: fixed;
+        top: 25px;
+        left: 0;
+        width: 100%;
+        z-index: 30;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    #marquee-track {
+        display: inline-flex;
+        gap: 6rem;              /* big gaps between words */
+        white-space: nowrap;
+        padding-left: 100%;     /* start off-screen to the right */
+        animation: marquee 22s linear infinite;
+        animation-play-state: running;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+        font-size: 18px;
+        letter-spacing: 0.25em; /* spaced-out letters */
+        text-transform: uppercase;
+    }
+
+    #marquee-track span {
+        opacity: 0.9;
+    }
+
+    /* scrolling loop */
+    @keyframes marquee {
+        0%   { transform: translateX(0); }
+        100% { transform: translateX(-100%); }
+    }
+</style>
+</head>
+
+<body>
+
+<!-- -------------- INTRO SCREEN -------------- -->
+<div id="intro">
+    <div id="intro-bg"></div>
+    <div id="intro-content">
+        <!-- Curvy text using SVG + textPath -->
+        <svg id="intro-text-svg" viewBox="0 0 1600 320" preserveAspectRatio="xMidYMid meet">
+            <defs>
+                <!-- wavy path approximating your reference -->
+                <path id="text-curve"
+                    d="M 0 300
+                       C 300 120, 500 120, 760 300
+                       S 1240 480, 1520 300
+                       S 1600 120, 1600 300" />
+
+                <!-- gradient for the sentence -->
+                <linearGradient id="introTextGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%"   stop-color="#ED416F" />
+                    <stop offset="35%"  stop-color="#F06A4E" />
+                    <stop offset="70%"  stop-color="#9266D9" />
+                    <stop offset="100%" stop-color="#2D4988" />
+                </linearGradient>
+            </defs>
+
+            <text>
+                <textPath href="#text-curve" startOffset="0%">
+                    Maybe understanding isn't about more words, but about knowing when to stop using them
+                </textPath>
+            </text>
+        </svg>
+
+        <button id="enterBtn" aria-label="Enter experience">➜</button>
+    </div>
+</div>
+
+<!-- -------------- MAIN EXPERIENCE -------------- -->
+<div id="app">
+    <div id="marquee">
+        <div id="marquee-track">
+            <span>The</span>
+            <span>Pause</span>
+            <span>Between</span>
+            <span>Knowing</span>
+            <span>and</span>
+            <span>Feeling</span>
+
+            <!-- repeat once for seamless looping -->
+            <span>The</span>
+            <span>Pause</span>
+            <span>Between</span>
+            <span>Knowing</span>
+            <span>and</span>
+            <span>Feeling</span>
+        </div>
+    </div>
+
+    <div id="ui">
+        <!-- stays in DOM but hidden via CSS -->
+        <label>
+            <input type="checkbox" id="mirrorToggle" checked>
+            Mirror camera
+        </label>
+        <br>Audio reactive swirl — make noise.
+    </div>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="glcanvas"></canvas>
+</div>
+
+<script>
+/* -------------------------------------------------------
+   CAMERA
+---------------------------------------------------------*/
+const video = document.getElementById("video");
+const marqueeTrack = document.getElementById("marquee-track");
+
+async function startCamera() {
+    const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user" }
+    });
+    video.srcObject = stream;
+}
+
+document.getElementById("mirrorToggle").addEventListener("change", (e) => {
+    video.style.transform = e.target.checked ? "scaleX(-1)" : "scaleX(1)";
+});
+
+let vidAspect = 1.0;
+let canAspect = 1.0;
+
+video.onloadedmetadata = () => {
+    resizeGL();
+};
+
+function resizeGL() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    vidAspect = video.videoWidth / video.videoHeight;
+    canAspect = canvas.width / canvas.height;
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform1f(uAspect, canAspect / vidAspect);
+}
+window.addEventListener('resize', resizeGL);
+
+/* -------------------------------------------------------
+   MICROPHONE
+---------------------------------------------------------*/
+let audioLevel = 0;
+
+async function startMic() {
+    const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const audioCtx = new AudioContext();
+    const source = audioCtx.createMediaStreamSource(micStream);
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    const dataArray = new Uint8Array(analyser.frequencyBinCount);
+    source.connect(analyser);
+
+    function analyze() {
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+        audioLevel = (sum / dataArray.length) / 255;
+        requestAnimationFrame(analyze);
+    }
+    analyze();
+}
+
+/* -------------------------------------------------------
+   WEBGL SETUP
+---------------------------------------------------------*/
+const canvas = document.getElementById("glcanvas");
+const gl = canvas.getContext("webgl");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const vertexShaderSrc = `
+attribute vec2 position;
+varying vec2 vUV;
+
+void main() {
+    vUV = vec2(
+        (position.x + 1.0) * 0.5,
+        1.0 - (position.y + 1.0) * 0.5
+    );
+    gl_Position = vec4(position, 0.0, 1.0);
+}
+`;
+
+const fragmentShaderSrc = `
+precision mediump float;
+
+uniform sampler2D frame;
+uniform float aspect;
+uniform float swirlAmount;
+uniform float mirror;
+
+const int MAX_FACES = 5;
+uniform int  swirlCount;
+uniform vec2 swirlCenters[MAX_FACES];
+uniform float swirlRadii[MAX_FACES];
+
+varying vec2 vUV;
+
+void main() {
+    vec2 uv = vUV;
+
+    // global mirroring
+    if (mirror > 0.5) {
+        uv.x = 1.0 - uv.x;
+    }
+
+    vec2 uvDistorted = uv;
+
+    // apply swirl around each face
+    for (int i = 0; i < MAX_FACES; i++) {
+        if (i >= swirlCount) break;
+
+        vec2 center = swirlCenters[i];
+        float radius = swirlRadii[i];
+
+        vec2 delta = uvDistorted - center;
+        delta.x *= aspect;
+
+        float dist = length(delta);
+
+        if (dist < radius) {
+            float a = (radius - dist) * swirlAmount;
+            float s = sin(a);
+            float c = cos(a);
+
+            delta = vec2(
+                delta.x * c - delta.y * s,
+                delta.x * s + delta.y * c
+            );
+
+            delta.x /= aspect;
+            uvDistorted = center + delta;
+        }
+    }
+
+    gl_FragColor = texture2D(frame, uvDistorted);
+}
+`;
+
+function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+}
+
+const vs = compile(gl.VERTEX_SHADER, vertexShaderSrc);
+const fs = compile(gl.FRAGMENT_SHADER, fragmentShaderSrc);
+
+const program = gl.createProgram();
+gl.attachShader(program, vs);
+gl.attachShader(program, fs);
+gl.linkProgram(program);
+gl.useProgram(program);
+
+/* FULLSCREEN QUAD */
+const quad = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([
+        -1,-1, 1,-1, -1,1,
+        -1,1, 1,-1, 1,1
+    ]),
+    gl.STATIC_DRAW
+);
+
+const pos = gl.getAttribLocation(program, "position");
+gl.enableVertexAttribArray(pos);
+gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+
+/* VIDEO TEXTURE */
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+const uFrame  = gl.getUniformLocation(program, "frame");
+const uAspect = gl.getUniformLocation(program, "aspect");
+const uAmount = gl.getUniformLocation(program, "swirlAmount");
+const uMirror = gl.getUniformLocation(program, "mirror");
+gl.uniform1i(uFrame, 0);
+
+// MULTI-FACE SWIRL UNIFORMS
+const uSwirlCount   = gl.getUniformLocation(program, "swirlCount");
+const uSwirlCenters = gl.getUniformLocation(program, "swirlCenters[0]");
+const uSwirlRadii   = gl.getUniformLocation(program, "swirlRadii[0]");
+
+const MAX_FACES = 5;
+
+// swirl intensity controls
+let swirlStrength = 25.0;
+let swirlRadiusBase = 0.20;
+let swirlRadiusBoost = 0.9;
+
+/* -------------------------------------------------------
+   TEXT PARTICLE CANVAS
+---------------------------------------------------------*/
+const textCanvas = document.createElement("canvas");
+textCanvas.style.position = "absolute";
+textCanvas.style.top = "0";
+textCanvas.style.left = "0";
+textCanvas.style.pointerEvents = "none";
+textCanvas.width = window.innerWidth;
+textCanvas.height = window.innerHeight;
+document.body.appendChild(textCanvas);
+const tctx = textCanvas.getContext("2d");
+
+window.addEventListener("resize", () => {
+    textCanvas.width = window.innerWidth;
+    textCanvas.height = window.innerHeight;
+});
+
+/* -------------------------------------------------------
+   FACE DETECTION SETUP
+---------------------------------------------------------*/
+let faceDetector = null;
+let faces = [];
+let detecting = false;
+
+if ("FaceDetector" in window) {
+    faceDetector = new FaceDetector({
+        fastMode: true,
+        maxDetectedFaces: 5
+    });
+    console.log("FaceDetector available ✅");
+} else {
+    console.warn("FaceDetector API not supported in this browser ❌");
+}
+
+async function updateFaces() {
+    if (!faceDetector || detecting || video.readyState < 2) return;
+
+    detecting = true;
+    try {
+        faces = await faceDetector.detect(video);
+    } catch (e) {
+        console.error("Face detection error:", e);
+    }
+    detecting = false;
+}
+
+/* Map video pixel coords → canvas coords, respecting aspect + mirroring */
+function mapVideoToCanvas(pixelX, pixelY) {
+    const normX = pixelX / video.videoWidth;
+    const normY = pixelY / video.videoHeight;
+
+    let drawWidth, drawHeight, offsetX, offsetY;
+    if (canAspect > vidAspect) {
+        // canvas wider than video
+        drawHeight = textCanvas.height;
+        drawWidth  = drawHeight * vidAspect;
+        offsetX    = (textCanvas.width - drawWidth) / 2;
+        offsetY    = 0;
+    } else {
+        // canvas taller or equal
+        drawWidth  = textCanvas.width;
+        drawHeight = drawWidth / vidAspect;
+        offsetX    = 0;
+        offsetY    = (textCanvas.height - drawHeight) / 2;
+    }
+
+    let x = normX;
+    if (document.getElementById("mirrorToggle").checked) {
+        x = 1.0 - x;
+    }
+
+    return {
+        x: offsetX + x * drawWidth,
+        y: offsetY + normY * drawHeight
+    };
+}
+
+/* -------------------------------------------------------
+   TEXT SPIRAL
+---------------------------------------------------------*/
+let time = 0;
+
+function drawPauseSpiral(ctx, centerX, centerY, intensity, t) {
+    const phrase = "pause";
+    const maxRings = 10;
+    const k = Math.min(1.0, intensity * 3.0);
+
+    const ringsToDraw = Math.floor(maxRings * k);
+    if (ringsToDraw <= 0) return;
+
+    const baseRadius = 25;
+    const ringGap = 35;
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "white";
+
+    for (let ring = 0; ring < ringsToDraw; ring++) {
+        const radius = baseRadius + ring * ringGap;
+        const pointsOnRing = 20;
+
+        const alpha = 0.05 + 0.5 * k * (1.0 - ring / maxRings);
+        ctx.globalAlpha = alpha;
+
+        const fontSize = 12 + ring * 1.4;
+        ctx.font = `${fontSize}px Arial`;
+
+        for (let i = 0; i < pointsOnRing; i++) {
+            const angle =
+                (i / pointsOnRing) * Math.PI * 2 +
+                t * 0.25 +
+                ring * 0.15;
+
+            const x = centerX + Math.cos(angle) * radius;
+            const y = centerY + Math.sin(angle) * radius;
+
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle + Math.PI / 2.0);
+            ctx.fillText(phrase, 0, 0);
+            ctx.restore();
+        }
+    }
+
+    ctx.globalAlpha = 1.0;
+}
+
+function render() {
+    if (video.readyState >= 2) {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    }
+
+    const level   = Math.max(0, audioLevel - 0.03);
+    const boosted = Math.pow(level * 3.0, 2.0);
+    const amount  = boosted * swirlStrength;
+
+    // Control marquee based on audio level
+    if (marqueeTrack) {
+        if (level < 0.01) {
+            marqueeTrack.style.animationPlayState = "paused";
+        } else {
+            marqueeTrack.style.animationPlayState = "running";
+        }
+    }
+
+    const centers = new Float32Array(MAX_FACES * 2);
+    const radii   = new Float32Array(MAX_FACES);
+
+    let count = Math.min(faces.length, MAX_FACES);
+
+    for (let i = 0; i < count; i++) {
+        const box = faces[i].boundingBox;
+
+        const normX = (box.x + box.width  / 2) / video.videoWidth;
+        const normY = (box.y + box.height / 2) / video.videoHeight;
+
+        const x = normX;
+        const y = 1.0 - normY;
+
+        centers[i * 2 + 0] = x;
+        centers[i * 2 + 1] = y;
+
+        const faceUV = box.width / video.videoWidth;
+        radii[i] = faceUV * 0.6 + boosted * 0.3;
+    }
+
+    gl.uniform1i(uSwirlCount, count);
+    gl.uniform2fv(uSwirlCenters, centers);
+    gl.uniform1fv(uSwirlRadii, radii);
+    gl.uniform1f(uAmount, amount);
+    gl.uniform1f(uMirror, document.getElementById("mirrorToggle").checked ? 1.0 : 0.0);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    updateFaces();
+
+    tctx.globalCompositeOperation = "destination-out";
+    tctx.fillStyle = "rgba(0, 0, 0, 0.15)";
+    tctx.fillRect(0, 0, textCanvas.width, textCanvas.height);
+    tctx.globalCompositeOperation = "source-over";
+
+    time += 0.01;
+
+    if (faces.length === 0) {
+        drawPauseSpiral(
+            tctx,
+            textCanvas.width / 2,
+            textCanvas.height / 2,
+            boosted,
+            time
+        );
+    } else {
+        for (const f of faces) {
+            const box = f.boundingBox;
+            const cx = box.x + box.width  / 2;
+            const cy = box.y + box.height / 2;
+            const p  = mapVideoToCanvas(cx, cy);
+            drawPauseSpiral(tctx, p.x, p.y, boosted, time);
+        }
+    }
+
+    requestAnimationFrame(render);
+}
+
+/* -------------------------------------------------------
+   START EXPERIENCE AFTER INTRO ARROW
+---------------------------------------------------------*/
+async function startExperience() {
+    document.getElementById("app").style.visibility = "visible";
+    document.getElementById("intro").classList.add("intro-hidden");
+
+    try {
+        await startCamera();
+        await startMic();
+    } catch (e) {
+        console.error("Media error:", e);
+    }
+
+    render();
+}
+
+document.getElementById("enterBtn").addEventListener("click", startExperience);
+</script>
+
+</body>
+</html>
